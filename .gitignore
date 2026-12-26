@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.env*
+*.backup.json
+coverage/
+
+# Local configuration and generated files
+.env
+.env.*
+!.env.example
+node_modules/
+.venv/
+__pycache__/
+.godot/
+.next/
+dist/
+target/

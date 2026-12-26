@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {applyMoves,undoMoves,projectMoves,validate} from '../public/model.js';
+const base=()=>({version:1,tasks:[{id:'a',title:'Open',date:'2026-12-31',done:false},{id:'b',title:'Done',date:'2026-12-31',done:true},{id:'c',title:'Tomorrow',date:'2027-01-01',done:false}]});
+const moves=[{id:'a',from:'2026-12-31',to:'2027-01-01'}];
+test('branch previews are nonmutating and count destination tasks',()=>{const s=base();assert.deepEqual(projectMoves(s,moves,'2026-12-31'),{today:0,tomorrow:2,later:0});assert.deepEqual(s,base());});
+test('apply and undo preserve completed tasks and new tasks',()=>{const s=applyMoves(base(),moves);assert.equal(s.tasks[0].date,'2027-01-01');assert.deepEqual(s.tasks[1],base().tasks[1]);const extra={id:'d',title:'New',date:'2027-01-02',done:false};s.tasks.push(extra);assert.deepEqual(undoMoves(s),{...base(),tasks:[...base().tasks,extra]});});
+test('checkpoint survives backup round trip',()=>{const s=applyMoves(base(),moves);assert.deepEqual(validate(JSON.parse(JSON.stringify(s))),s);assert.deepEqual(undoMoves(s),base());});
+test('reject completed, missing, stale, duplicate and invalid moves',()=>{for(const m of [[{...moves[0],id:'b'}],[{...moves[0],id:'missing'}],[{...moves[0],from:'2026-12-30'}],[...moves,...moves],[{...moves[0],to:'2027-02-30'}],[]])assert.throws(()=>applyMoves(base(),m));});
+test('undo rejects changed task without mutating state',()=>{for(const change of ['done','date','delete']){const s=applyMoves(base(),moves);if(change==='done')s.tasks[0].done=true;else if(change==='date')s.tasks[0].date='2027-01-03';else s.tasks.shift();const copy=structuredClone(s);assert.throws(()=>undoMoves(s));assert.deepEqual(s,copy);}});
+test('malformed checkpoints rejected',()=>{for(const forge of [null,{},[{...moves[0],to:moves[0].from}]])assert.throws(()=>validate({...base(),forge}));});

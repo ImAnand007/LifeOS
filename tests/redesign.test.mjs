@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {weekDates,shiftDate,validate} from '../public/model.js';
+const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+test('week starts Monday and crosses year boundary',()=>assert.deepEqual(weekDates('2026-12-31'),['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03']));
+test('Sunday belongs to previous Monday',()=>assert.equal(weekDates('2027-01-03')[0],'2026-12-28'));
+test('date navigation across leap day',()=>assert.equal(shiftDate('2024-03-01',-1),'2024-02-29'));
+test('legacy task backup stays compatible',()=>{const old={version:1,tasks:[{id:'old',title:'Keep this',date:'2026-12-24',done:true}]};assert.deepEqual(validate(old),old);assert.match(read('../public/store.js'),/lifeos\.prototype\.v1/);});
+test('DOM IDs are unique and static references exist',()=>{const html=read('../public/index.html');const app=read('../public/app.js');const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);for(const m of app.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),`missing ${m[1]}`);});
+test('local assets only and local noindex',()=>{const html=read('../public/index.html');for(const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g))assert.doesNotMatch(m[1],/^(?:https?:)?\/\//);assert.match(html,/noindex,nofollow/);});
