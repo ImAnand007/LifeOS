@@ -33,6 +33,19 @@ test('assistant previews and logs grouped income and expenses without losing dig
   ]);
   s.validate(d);
 });
+test('a payment can end with punctuation before the description or at the end of a sentence', () => {
+  for (const [input, cents, title] of [
+    ['paid 40/- for tea', 4000, 'Tea'], ['spent 250.', 25000, 'Expense'],
+    ['spent 250: lunch', 25000, 'Lunch'], ['spent 250, for lunch', 25000, 'Lunch'],
+    ['paid ₹1,250.50! travel', 125050, 'Travel'],
+  ]) {
+    const d = s.fresh();
+    const reply = answer(d, input, day);
+    assert.ok(reply.action, input);
+    reply.action.run(d);
+    assert.deepEqual(d.transactions.map(t => [t.amount, t.title]), [[cents, title]]);
+  }
+});
 test('assistant rejects incomplete or malformed amounts instead of taking a numeric prefix', () => {
   for (const amount of ['12,34', '1,234,56', '12.999', '1.234,56', '1,000,000,000', '2k']) {
     const r = answer(s.fresh(), `paid ${amount} for dinner`, day);
