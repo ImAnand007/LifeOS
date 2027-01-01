@@ -62,6 +62,14 @@ test('commas between numbered tasks still separate notes', () => {
   assert.equal(d.transactions[0].amount, 2500);
   assert.equal(d.groceries[0].title, 'Eggs');
 });
+test('a numbered task can immediately follow a decimal payment', () => {
+  for (const [amount, cents] of [['25.50', 2550], ['Rs.1,250.50', 125050]]) {
+    const d = fresh();
+    capture(d, `paid ${amount},200 steps`, day);
+    assert.deepEqual(d.transactions.map(t => t.amount), [cents]);
+    assert.deepEqual(d.tasks.map(t => t.title), ['200 steps']);
+  }
+});
 test('a malformed payment cannot save part of a quick note', () => {
   const repo = new Repository({ getItem: () => null, setItem: () => {} });
   assert.throws(() => repo.save(d => { capture(d, 'buy milk, paid 1,25 for lunch', day); }), /amount/i);

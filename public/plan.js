@@ -48,7 +48,10 @@ function* notes(text) {
     for (const line of text.split(/[;\n]/)) {
         let rest = line.trim();
         while (rest) {
-            const comma = rest.indexOf(',', rest.match(transactionStart)?.[0].length ?? 0);
+            // Commas can group whole digits, but after the decimal they start another note.
+            const prefix = rest.match(transactionStart)?.[0] ?? '';
+            const decimal = prefix.search(/\d\.\d/);
+            const comma = rest.indexOf(',', decimal < 0 ? prefix.length : decimal);
             if (comma < 0) {
                 yield rest;
                 break;
