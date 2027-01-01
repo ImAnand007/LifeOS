@@ -291,8 +291,10 @@ function assistantPanel(date, list) {
 function add(text, key) {
     if (!text.trim())
         return;
-    let said = [];
-    app().save((d) => { draft[key] = ''; said = capture(d, text, localDate()); });
+    let said;
+    app().save((d) => { said = capture(d, text, localDate()); draft[key] = ''; });
+    if (!said)
+        return;
     toast(said.length ? `Added ${said.join(', ')}` : 'There was nothing to add in that.', said.length ? app().undo : undefined);
 }
 /** True while a rebuild would get in the way of a drag or something being typed. */

@@ -1,5 +1,5 @@
 import { eventsOn, minutesAt, shiftDate, task, uid, type Data, type Task } from './store.js';
-import { answer, findDate } from './assistant.js';
+import { answer, findDate, transactionStart } from './assistant.js';
 
 // Rules for filling a day: where the gaps are, and what a quick note means. No page code in here.
 type Block = { start: number; end: number };
@@ -43,13 +43,28 @@ export function runLate(d: Data, date: string, now: number, by = 30): number {
   return moved;
 }
 
+function* notes(text: string) {
+  for (const line of text.split(/[;\n]/)) {
+    let rest = line.trim();
+    while (rest) {
+      const comma = rest.indexOf(',', rest.match(transactionStart)?.[0].length ?? 0);
+      if (comma < 0) { yield rest; break; }
+      if (comma) yield rest.slice(0, comma).trimEnd();
+      rest = rest.slice(comma + 1).trimStart();
+    }
+  }
+}
+
 /** Reads a quick note such as "Gym at 5, buy milk" and returns what it would add, in words. */
 export function capture(d: Data, text: string, today: string): string[] {
   const said: string[] = [];
-  for (const part of text.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)) {
-    if (/^(?:i\s+)?(?:spent|paid|earned|received)\s/i.test(part)) {
+  for (const part of notes(text)) {
+    if (transactionStart.test(part)) {
       const reply = answer(d, part, today);
-      if (reply.action) { reply.action.run(d); said.push(reply.lines[0]); continue; }
+      if (!reply.action) throw Error(reply.text);
+      reply.action.run(d);
+      said.push(reply.lines[0]);
+      continue;
     }
     const buy = part.match(/^(?:buy|get)\s+(.+)$/i);
     if (buy && !/\b(?:at|today|tomorrow)\b/i.test(part)) {
