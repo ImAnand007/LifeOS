@@ -70,9 +70,19 @@ test('a numbered task can immediately follow a decimal payment', () => {
     assert.deepEqual(d.tasks.map(t => t.title), ['200 steps']);
   }
 });
+test('a currency marker after the amount stays out of the payment title', () => {
+  const d = fresh();
+  capture(d, 'paid 500rs for tea, spent 20$ on lunch, paid 1,250.50Rs. for rent, earned 60₹', day);
+  assert.deepEqual(d.transactions.map(t => [t.title, t.amount]), [
+    ['Tea', 50000], ['Lunch', 2000], ['Rent', 125050], ['Income', 6000],
+  ]);
+  assert.equal(d.tasks.length, 0);
+});
 test('a malformed payment cannot save part of a quick note', () => {
   const repo = new Repository({ getItem: () => null, setItem: () => {} });
-  assert.throws(() => repo.save(d => { capture(d, 'buy milk, paid 1,25 for lunch', day); }), /amount/i);
+  for (const amount of ['1,25', '12k', '12rs2', '20$extra']) {
+    assert.throws(() => repo.save(d => { capture(d, `buy milk, paid ${amount} for lunch`, day); }), /amount/i);
+  }
   assert.equal(repo.data.transactions.length, 0);
   assert.equal(repo.data.groceries.length, 0);
   assert.equal(repo.data.tasks.length, 0);

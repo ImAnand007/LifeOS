@@ -49,7 +49,9 @@ export function answer(d, input, today) {
     if ((m = text.match(transactionStart))) {
         const amount = transactionAmount(m[2]);
         // Allow a payment suffix or sentence punctuation, but never consume part of a number.
-        const detail = text.slice(m[0].length).replace(/^(?:\/-|[.,:!?-])(?=\s|$)/, '');
+        const detail = text.slice(m[0].length)
+            .replace(/^(?:rs\.?|[₹$€£])(?=[\s.,:!?-]|$)/i, '')
+            .replace(/^(?:\/-|[.,:!?-])(?=\s|$)/, '');
         if (amount === null || /^\S/.test(detail))
             return { text: 'Check the amount. Use up to nine digits before the decimal point and up to two after it, for example 1,250.50.', lines: [] };
         const income = /earned|received/i.test(m[1]), { date, rest } = findDate(detail.replace(/^\s+(?:on|for|from)\b/i, ''), today);
