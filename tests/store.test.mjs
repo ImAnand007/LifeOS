@@ -21,5 +21,37 @@ test('timeline merge and undo', () => { let d = s.fresh(); d.tasks = [s.task({ i
 test('money uses whole minor units', () => { assert.equal(s.amountCents('19.9'), 1990); for (const x of ['-1', '1.234', 'a', '']) assert.throws(() => s.amountCents(x)); });
 test('assistant reads tasks and only changes data through its action', () => { const d = s.fresh(), r = answer(d, 'Add task call the dentist tomorrow at 5pm for 20 min', day); assert.equal(d.tasks.length, 0); r.action.run(d); const t = d.tasks[0]; assert.deepEqual([t.title, t.date, t.time, t.minutes], ['Call the dentist', '2026-12-25', '17:00', 20]); s.validate(d); });
 test('assistant logs money and groceries', () => { const d = s.fresh(); answer(d, 'Spent 250.50 on lunch', day).action.run(d); assert.equal(d.transactions[0].amount, 25050); answer(d, 'Add milk and eggs to groceries', day).action.run(d); assert.deepEqual(d.groceries.map(g => g.title), ['Milk', 'Eggs']); s.validate(d); assert.equal(answer(d, 'spent 0 on x', day).action, undefined); });
+test('assistant previews and logs grouped income and expenses without losing digits', () => {
+  const d = s.fresh();
+  const r = answer(d, 'I received Rs. 1,23,456.70 from design tomorrow', day);
+  assert.deepEqual(r.lines, ['Design: 1,23,456.70 INR, 2026-12-25']);
+  assert.equal(d.transactions.length, 0);
+  r.action.run(d);
+  answer(d, 'spent ₹ 1,234,567 online', day).action.run(d);
+  assert.deepEqual(d.transactions.map(t => [t.type, t.amount, t.title]), [
+    ['income', 12345670, 'Design'], ['expense', 123456700, 'Online']
+  ]);
+  s.validate(d);
+});
+test('a payment can end with punctuation before the description or at the end of a sentence', () => {
+  for (const [input, cents, title] of [
+    ['paid 40/- for tea', 4000, 'Tea'], ['spent 250.', 25000, 'Expense'],
+    ['spent 250: lunch', 25000, 'Lunch'], ['spent 250, for lunch', 25000, 'Lunch'],
+    ['paid ₹1,250.50! travel', 125050, 'Travel'],
+  ]) {
+    const d = s.fresh();
+    const reply = answer(d, input, day);
+    assert.ok(reply.action, input);
+    reply.action.run(d);
+    assert.deepEqual(d.transactions.map(t => [t.amount, t.title]), [[cents, title]]);
+  }
+});
+test('assistant rejects incomplete or malformed amounts instead of taking a numeric prefix', () => {
+  for (const amount of ['12,34', '1,234,56', '12.999', '1.234,56', '1,000,000,000', '2k']) {
+    const r = answer(s.fresh(), `paid ${amount} for dinner`, day);
+    assert.equal(r.action, undefined);
+    assert.match(r.text, /amount/i);
+  }
+});
 test('assistant finds weekdays and admits what it cannot do', () => { assert.equal(findDate('gym on friday', day).date, '2026-12-25'); assert.equal(findDate('gym thursday', day).date, '2026-12-31'); assert.match(answer(s.fresh(), 'sing', day).text, /did not understand/); });
 test('calendar export escapes text and crosses midnight', () => { const t = ics([{ id: 'e', title: 'A, b; c', date: '2026-12-31', time: '23:30', minutes: 60, repeat: 'daily', until: '2027-01-05' }]); assert.match(t, /SUMMARY:A\\, b\\; c/); assert.match(t, /DTEND:20270101T003000/); assert.match(t, /UNTIL=20270105T235959/); });

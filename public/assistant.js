@@ -30,11 +30,31 @@ function agenda(d, date) {
         .map(t => `Any time: ${t.title} (${span(t.minutes)}${t.priority === 'high' ? ', high priority' : ''})`);
     return [...timed, ...loose];
 }
+// Match the entire amount before deciding whether a comma starts another quick note.
+export const transactionStart = /^(?:i\s+)?(spent|paid|earned|received)\s+(?:(?:[₹$€£]|rs\.?)\s*)?(\d+(?:[.,]+\d+)*)/i;
+function transactionAmount(raw) {
+    // Accept both 1,234,567 and 12,34,567. Validate grouping before removing commas.
+    if (raw.includes(',') && !/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d+)?$/.test(raw))
+        return null;
+    try {
+        return amountCents(raw.replaceAll(',', ''));
+    }
+    catch {
+        return null;
+    }
+}
 export function answer(d, input, today) {
     const text = tidy(input);
     let m;
-    if ((m = text.match(/^(?:i\s+)?(spent|paid|earned|received)\s+(?:[₹$€£]|rs\.?\s*)?(\d+(?:\.\d{1,2})?)\s*(?:on|for|from)?\s*(.*)$/i))) {
-        const income = /earned|received/i.test(m[1]), { date, rest } = findDate(m[3], today), amount = amountCents(m[2]);
+    if ((m = text.match(transactionStart))) {
+        const amount = transactionAmount(m[2]);
+        // Allow a payment suffix or sentence punctuation, but never consume part of a number.
+        const detail = text.slice(m[0].length)
+            .replace(/^(?:rs\.?|[₹$€£])(?=[\s.,:!?-]|$)/i, '')
+            .replace(/^(?:\/-|[.,:!?-])(?=\s|$)/, '');
+        if (amount === null || /^\S/.test(detail))
+            return { text: 'Check the amount. Use up to nine digits before the decimal point and up to two after it, for example 1,250.50.', lines: [] };
+        const income = /earned|received/i.test(m[1]), { date, rest } = findDate(detail.replace(/^\s+(?:on|for|from)\b/i, ''), today);
         if (!amount)
             return { text: 'The amount has to be more than zero.', lines: [] };
         const name = title(rest) || (income ? 'Income' : 'Expense');

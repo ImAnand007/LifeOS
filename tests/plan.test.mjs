@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, task } from '../public/store.js';
+import { fresh, Repository, task } from '../public/store.js';
 import { capture, freeSlot, placeTask, planDay, runLate } from '../public/plan.js';
 const day = '2026-12-24', times = d => d.tasks.map(t => t.time);
 const event = (time, minutes) => ({ id: 'e' + time, title: 'Event', date: day, time, minutes, repeat: 'none', until: '' });
@@ -46,6 +46,46 @@ test('quick notes become tasks, groceries and spending', () => {
   assert.equal(d.groceries[0].title, 'Milk');
   assert.equal(d.transactions[0].amount, 25000);
   assert.deepEqual(capture(fresh(), ' , ;', day), []);
+});
+test('quick notes keep commas inside an amount and split the surrounding list', () => {
+  const d = fresh();
+  const said = capture(d, 'buy milk, spent ₹1,250.50 on groceries,call Sam; paid 3,000 for rent\nGym at 5', day);
+  assert.equal(said.length, 5);
+  assert.deepEqual(d.transactions.map(t => [t.title, t.amount]), [['Groceries', 125050], ['Rent', 300000]]);
+  assert.deepEqual(d.tasks.map(t => t.title), ['Call Sam', 'Gym']);
+  assert.deepEqual(d.groceries.map(g => g.title), ['Milk']);
+});
+test('commas between numbered tasks still separate notes', () => {
+  const d = fresh();
+  capture(d, 'Read chapter 1,200 steps,paid 25,buy eggs', day);
+  assert.deepEqual(d.tasks.map(t => t.title), ['Read chapter 1', '200 steps']);
+  assert.equal(d.transactions[0].amount, 2500);
+  assert.equal(d.groceries[0].title, 'Eggs');
+});
+test('a numbered task can immediately follow a decimal payment', () => {
+  for (const [amount, cents] of [['25.50', 2550], ['Rs.1,250.50', 125050]]) {
+    const d = fresh();
+    capture(d, `paid ${amount},200 steps`, day);
+    assert.deepEqual(d.transactions.map(t => t.amount), [cents]);
+    assert.deepEqual(d.tasks.map(t => t.title), ['200 steps']);
+  }
+});
+test('a currency marker after the amount stays out of the payment title', () => {
+  const d = fresh();
+  capture(d, 'paid 500rs for tea, spent 20$ on lunch, paid 1,250.50Rs. for rent, earned 60₹', day);
+  assert.deepEqual(d.transactions.map(t => [t.title, t.amount]), [
+    ['Tea', 50000], ['Lunch', 2000], ['Rent', 125050], ['Income', 6000],
+  ]);
+  assert.equal(d.tasks.length, 0);
+});
+test('a malformed payment cannot save part of a quick note', () => {
+  const repo = new Repository({ getItem: () => null, setItem: () => {} });
+  for (const amount of ['1,25', '12k', '12rs2', '20$extra']) {
+    assert.throws(() => repo.save(d => { capture(d, `buy milk, paid ${amount} for lunch`, day); }), /amount/i);
+  }
+  assert.equal(repo.data.transactions.length, 0);
+  assert.equal(repo.data.groceries.length, 0);
+  assert.equal(repo.data.tasks.length, 0);
 });
 test('the greeting follows the clock and uses the name', async () => {
   const { greeting } = await import('../public/views.js');

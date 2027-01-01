@@ -255,8 +255,9 @@ function assistantPanel(date: string, list: Notice[]): HTMLElement {
 
 function add(text: string, key: 'capture' | 'task'): void {
   if (!text.trim()) return;
-  let said: string[] = [];
-  app().save((d: Data) => { draft[key] = ''; said = capture(d, text, localDate()); });
+  let said: string[] | undefined;
+  app().save((d: Data) => { said = capture(d, text, localDate()); draft[key] = ''; });
+  if (!said) return;
   toast(said.length ? `Added ${said.join(', ')}` : 'There was nothing to add in that.', said.length ? app().undo : undefined);
 }
 /** True while a rebuild would get in the way of a drag or something being typed. */

@@ -1,5 +1,5 @@
 import { eventsOn, minutesAt, shiftDate, task, uid } from './store.js';
-import { answer, findDate } from './assistant.js';
+import { answer, findDate, transactionStart } from './assistant.js';
 const time = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 const rank = { high: 0, normal: 1, low: 2 };
 /** The first gap of this length after `from`, in quarter hours. Null when the day is full. */
@@ -44,17 +44,35 @@ export function runLate(d, date, now, by = 30) {
     }
     return moved;
 }
+function* notes(text) {
+    for (const line of text.split(/[;\n]/)) {
+        let rest = line.trim();
+        while (rest) {
+            // Commas can group whole digits, but after the decimal they start another note.
+            const prefix = rest.match(transactionStart)?.[0] ?? '';
+            const decimal = prefix.search(/\d\.\d/);
+            const comma = rest.indexOf(',', decimal < 0 ? prefix.length : decimal);
+            if (comma < 0) {
+                yield rest;
+                break;
+            }
+            if (comma)
+                yield rest.slice(0, comma).trimEnd();
+            rest = rest.slice(comma + 1).trimStart();
+        }
+    }
+}
 /** Reads a quick note such as "Gym at 5, buy milk" and returns what it would add, in words. */
 export function capture(d, text, today) {
     const said = [];
-    for (const part of text.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)) {
-        if (/^(?:i\s+)?(?:spent|paid|earned|received)\s/i.test(part)) {
+    for (const part of notes(text)) {
+        if (transactionStart.test(part)) {
             const reply = answer(d, part, today);
-            if (reply.action) {
-                reply.action.run(d);
-                said.push(reply.lines[0]);
-                continue;
-            }
+            if (!reply.action)
+                throw Error(reply.text);
+            reply.action.run(d);
+            said.push(reply.lines[0]);
+            continue;
         }
         const buy = part.match(/^(?:buy|get)\s+(.+)$/i);
         if (buy && !/\b(?:at|today|tomorrow)\b/i.test(part)) {
